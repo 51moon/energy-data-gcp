@@ -133,7 +133,7 @@
 <script>
 (async () => {
   // Cloud Run service that serves the data; ?api=http://127.0.0.1:8000 for local testing.
-  const API = new URLSearchParams(location.search).get("api") || "https://energy-api-kuma2gtazq-uc.a.run.app";
+  const API = new URLSearchParams(location.search).get("api") || "https://energy-api-121747251604.us-central1.run.app";
   const resp = await fetch(`${API}/dashboard-data`).catch(() => null);
   if (!resp?.ok) {
     document.getElementById("status").textContent = resp?.status === 503
