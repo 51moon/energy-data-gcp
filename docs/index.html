@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>German Power Generation</title>
+<meta name="description" content="Daily public power generation in Germany, updated automatically from Energy-Charts (Fraunhofer ISE).">
+<style>
+  :root {
+    color-scheme: light;
+    --surface-0: #f5f4f1;
+    --surface-1: #fcfcfb;
+    --border: #e3e2de;
+    --grid: #ebeae6;
+    --text-primary: #0b0b0b;
+    --text-secondary: #52514e;
+    --text-muted: #77766f;
+    --warning: #fab219;
+    --series-1: #2a78d6; --series-2: #eb6834; --series-3: #1baf7a; --series-4: #eda100;
+    --series-5: #e87ba4; --series-6: #008300; --series-7: #6250d6; --series-8: #e34948;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --surface-0: #121211;
+      --surface-1: #1a1a19;
+      --border: #2e2e2b;
+      --grid: #2a2a28;
+      --text-primary: #f0efec;
+      --text-secondary: #c3c2b7;
+      --text-muted: #94938b;
+      --series-1: #3987e5; --series-2: #d95926; --series-3: #199e70; --series-4: #c98500;
+      --series-5: #d55181; --series-6: #0ca30c; --series-7: #9085e9; --series-8: #e66767;
+    }
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --surface-0: #121211;
+    --surface-1: #1a1a19;
+    --border: #2e2e2b;
+    --grid: #2a2a28;
+    --text-primary: #f0efec;
+    --text-secondary: #c3c2b7;
+    --text-muted: #94938b;
+    --series-1: #3987e5; --series-2: #d95926; --series-3: #199e70; --series-4: #c98500;
+    --series-5: #d55181; --series-6: #0ca30c; --series-7: #9085e9; --series-8: #e66767;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--surface-0);
+    color: var(--text-primary);
+    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  main { max-width: 1080px; margin: 0 auto; padding: 32px 16px 48px; }
+  header h1 { font-size: 26px; margin: 0 0 4px; letter-spacing: -0.01em; }
+  header p { margin: 0; color: var(--text-secondary); }
+  .status { margin-top: 8px; font-size: 13px; color: var(--text-muted); }
+  .stale {
+    display: inline-flex; gap: 6px; align-items: center; margin-left: 8px;
+    color: var(--text-primary); font-weight: 600;
+  }
+  .stale::before {
+    content: "!"; display: inline-grid; place-items: center; width: 16px; height: 16px;
+    border-radius: 50%; background: var(--warning); color: #0b0b0b; font-size: 11px;
+  }
+  .tiles {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 12px; margin: 24px 0;
+  }
+  .tile, .card {
+    background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px;
+  }
+  .tile { padding: 14px 16px; }
+  .tile .label { font-size: 13px; color: var(--text-secondary); }
+  .tile .value { font-size: 28px; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .tile .unit { font-size: 15px; font-weight: 500; color: var(--text-secondary); margin-left: 2px; }
+  .card { padding: 16px 16px 12px; margin-bottom: 16px; }
+  .card h2 { font-size: 16px; margin: 0 0 2px; }
+  .card .sub { font-size: 13px; color: var(--text-secondary); margin: 0 0 12px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0 0 10px; padding: 0; list-style: none; font-size: 13px; color: var(--text-secondary); }
+  .legend li { display: inline-flex; align-items: center; gap: 6px; }
+  .legend .sw { width: 10px; height: 10px; border-radius: 3px; }
+  .legend .line { width: 16px; height: 0; border-top: 2px dashed var(--text-primary); }
+  .chart { position: relative; height: 340px; }
+  .chart.short { height: 240px; }
+  details { margin-top: 8px; }
+  summary { cursor: pointer; font-size: 13px; color: var(--text-secondary); }
+  .table-wrap { overflow-x: auto; margin-top: 8px; }
+  table { border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; width: 100%; }
+  th, td { padding: 4px 8px; text-align: right; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: var(--text-secondary); font-weight: 600; }
+  footer { margin-top: 24px; font-size: 13px; color: var(--text-muted); }
+  footer a { color: inherit; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>German public power generation</h1>
+    <p>Daily energy by source and renewable share of load, updated every morning.</p>
+    <div class="status" id="status"></div>
+  </header>
+
+  <section class="tiles" id="tiles" aria-label="Latest day"></section>
+
+  <section class="card">
+    <h2>Daily generation by source</h2>
+    <p class="sub">GWh per day, stacked; dashed line = load</p>
+    <ul class="legend" id="legend"></ul>
+    <div class="chart"><canvas id="genChart" role="img" aria-label="Stacked bar chart of daily generation by source"></canvas></div>
+    <details>
+      <summary>Show as table</summary>
+      <div class="table-wrap"><table id="genTable"></table></div>
+    </details>
+  </section>
+
+  <section class="card">
+    <h2>Renewable share of load</h2>
+    <p class="sub">Daily mean, %</p>
+    <div class="chart short"><canvas id="shareChart" role="img" aria-label="Line chart of daily renewable share of load"></canvas></div>
+  </section>
+
+  <footer>
+    Data: <a href="https://energy-charts.info">Energy-Charts</a> by Fraunhofer ISE, licensed
+    <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.
+    Data served live from Cloud Storage by a Cloud Run service.
+  </footer>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script>
+(async () => {
+  // Cloud Run service that serves the data; ?api=http://127.0.0.1:8000 for local testing.
+  const API = new URLSearchParams(location.search).get("api") || "https://energy-api-kuma2gtazq-uc.a.run.app";
+  const resp = await fetch(`${API}/dashboard-data`).catch(() => null);
+  if (!resp?.ok) {
+    document.getElementById("status").textContent = resp?.status === 503
+      ? "No data yet: run the ingest job first."
+      : `Could not load data from ${API}.`;
+    return;
+  }
+  const data = await resp.json();
+  const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  const fmt = (v, d = 0) => v == null ? "–" : v.toLocaleString("en-GB", { minimumFractionDigits: d, maximumFractionDigits: d });
+  const fmtDay = (iso) => new Date(iso + "T12:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+
+  // Status line and staleness warning
+  const last = data.days[data.days.length - 1];
+  const status = document.getElementById("status");
+  status.textContent = `Data through ${last} · ${data.days.length} days`;
+  const ageDays = Math.round((new Date() - new Date(last + "T12:00:00")) / 864e5);
+  if (ageDays > 2) {
+    const w = document.createElement("span");
+    w.className = "stale";
+    w.textContent = `Stale: latest data is ${ageDays} days old`;
+    status.appendChild(w);
+  }
+
+  // KPI tiles for the latest day
+  const i = data.days.length - 1;
+  const g = (name) => data.groups.find((s) => s.name === name)?.values[i];
+  const tiles = [
+    ["Renewable share of load", fmt(data.renewable_share[i], 1), "%"],
+    ["Load", fmt(data.load[i]), "GWh"],
+    ["Wind", fmt(g("Wind")), "GWh"],
+    ["Solar", fmt(g("Solar")), "GWh"],
+  ];
+  document.getElementById("tiles").innerHTML = tiles.map(([label, value, unit]) =>
+    `<div class="tile"><div class="label">${label} · ${fmtDay(last)}</div>` +
+    `<div class="value">${value}<span class="unit">${unit}</span></div></div>`).join("");
+
+  // Legend (HTML, so identity never relies on color alone)
+  document.getElementById("legend").innerHTML =
+    data.groups.map((s, k) => `<li><span class="sw" style="background:var(--series-${k + 1})"></span>${s.name}</li>`).join("") +
+    `<li><span class="line"></span>Load</li>`;
+
+  // Table view
+  const head = ["Day", ...data.groups.map((s) => s.name), "Load", "Renewable %"];
+  const rows = data.days.map((d, k) => [d, ...data.groups.map((s) => fmt(s.values[k])), fmt(data.load[k]), fmt(data.renewable_share[k], 1)]);
+  document.getElementById("genTable").innerHTML =
+    `<thead><tr>${head.map((h) => `<th>${h}</th>`).join("")}</tr></thead>` +
+    `<tbody>${rows.reverse().map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody>`;
+
+  if (!window.Chart) return;  // CDN blocked: tiles and table still work
+  let charts = [];
+
+  function render() {
+    charts.forEach((c) => c.destroy());
+    const surface = css("--surface-1"), grid = css("--grid"), ink = css("--text-primary"), ink2 = css("--text-secondary");
+    Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
+    Chart.defaults.color = ink2;
+    const labels = data.days.map(fmtDay);
+    const tooltip = {
+      backgroundColor: surface, titleColor: ink, bodyColor: ink2, borderColor: css("--border"), borderWidth: 1,
+      padding: 10, boxPadding: 4, usePointStyle: true,
+    };
+    const scales = (unit) => ({
+      x: { grid: { display: false }, border: { color: grid }, ticks: { maxRotation: 0, autoSkipPadding: 12 } },
+      y: { grid: { color: grid }, border: { display: false }, ticks: { callback: (v) => `${fmt(v)}${unit}` } },
+    });
+
+    charts.push(new Chart(document.getElementById("genChart"), {
+      data: {
+        labels,
+        datasets: [
+          ...data.groups.map((s, k) => ({
+            type: "bar", label: s.name, data: s.values, stack: "gen", order: 2,
+            backgroundColor: css(`--series-${k + 1}`), borderColor: surface, borderWidth: 1,
+            borderSkipped: false, maxBarThickness: 28,
+          })),
+          {
+            type: "line", label: "Load", data: data.load, order: 1,
+            borderColor: ink, borderWidth: 2, borderDash: [5, 4], pointRadius: 0, pointHoverRadius: 4,
+            pointHoverBackgroundColor: ink, pointHoverBorderColor: surface, pointHoverBorderWidth: 2,
+          },
+        ],
+      },
+      options: {
+        maintainAspectRatio: false, animation: false,
+        interaction: { mode: "index", intersect: false },
+        plugins: {
+          legend: { display: false },
+          tooltip: { ...tooltip, itemSort: (a, b) => a.datasetIndex === data.groups.length ? -1 : b.datasetIndex - a.datasetIndex,
+            callbacks: { label: (c) => ` ${c.dataset.label}: ${fmt(c.parsed.y)} GWh` } },
+        },
+        scales: { ...scales(""), x: { ...scales("").x, stacked: true }, y: { ...scales("").y, stacked: true, title: { display: true, text: "GWh", color: ink2 } } },
+      },
+    }));
+
+    charts.push(new Chart(document.getElementById("shareChart"), {
+      type: "line",
+      data: { labels, datasets: [{
+        label: "Renewable share of load", data: data.renewable_share,
+        borderColor: css("--series-3"), backgroundColor: css("--series-3"), borderWidth: 2, tension: 0.25,
+        pointRadius: 0, pointHoverRadius: 5, pointHoverBorderColor: surface, pointHoverBorderWidth: 2,
+      }] },
+      options: {
+        maintainAspectRatio: false, animation: false,
+        interaction: { mode: "index", intersect: false },
+        plugins: { legend: { display: false },
+          tooltip: { ...tooltip, displayColors: false, callbacks: { label: (c) => `${fmt(c.parsed.y, 1)} %` } } },
+        scales: { ...scales(" %"), y: { ...scales(" %").y, suggestedMin: 0, suggestedMax: 100 } },
+      },
+    }));
+  }
+
+  render();
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", render);
+  new MutationObserver(render).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+})();
+</script>
+</body>
+</html>
